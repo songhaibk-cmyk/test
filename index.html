@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Math AI Assistant - Trợ Lý Giải Toán</title>
+    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+</head>
+<body class="bg-slate-50 font-sans h-screen flex flex-col">
+
+    <header class="bg-blue-600 text-white shadow-md p-4 flex justify-between items-center">
+        <div class="flex items-center space-x-3">
+            <i class="fa-solid fa-calculator text-2xl"></i>
+            <h1 class="text-xl font-bold font-mono">MathAI - Assistant</h1>
+        </div>
+        <span class="text-sm bg-blue-700 px-3 py-1 rounded-full text-blue-100">Chế độ: Hướng dẫn sư phạm</span>
+    </header>
+
+    <main id="chat-container" class="flex-1 overflow-y-auto p-4 space-y-4 max-w-4xl w-full mx-auto">
+        <div class="flex items-start space-x-3">
+            <div class="w-9 h-9 bg-blue-100 text-blue-600 rounded-full flex items-center justify-center font-bold shadow-sm">AI</div>
+            <div class="bg-white p-3.5 rounded-2xl rounded-tl-none shadow-sm border border-slate-100 max-w-[80%] text-slate-700 leading-relaxed">
+                Chào bạn! Tôi là trợ lý AI chuyên hỗ trợ học tập môn Toán. Hãy gửi đề bài toán mà bạn đang gặp khó khăn, tôi sẽ hướng dẫn bạn phương pháp và từng bước tư duy để giải quyết nó! 📐✏️
+            </div>
+        </div>
+    </main>
+
+    <footer class="bg-white border-t border-slate-200 p-4 sticky bottom-0">
+        <div class="max-w-4xl mx-auto flex items-center space-x-3">
+            <input type="text" id="user-input" placeholder="Nhập đề bài toán hoặc câu hỏi tại đây..." 
+                   class="flex-1 p-3 border border-slate-300 rounded-xl focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 text-slate-700"
+                   onkeypress="if(event.key === 'Enter') sendMessage()">
+            <button onclick="sendMessage()" id="send-btn" class="bg-blue-600 hover:bg-blue-700 text-white px-5 py-3 rounded-xl transition-all shadow-md active:scale-95">
+                <i class="fa-solid fa-paper-plane"></i>
+            </button>
+        </div>
+    </footer>
+
+    <script>
+        // THẦY ĐIỀN API KEY CỦA GEMINI VÀO ĐÂY ĐỂ CHẠY THỬ
+        const GEMINI_API_KEY = "YOUR_GEMINI_API_KEY_HERE"; 
+        const API_URL = `https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${GEMINI_API_KEY}`;
+
+        // Lịch sử trò chuyện để AI nhớ ngữ cảnh cuộc hội thoại
+        let chatHistory = [];
+
+        // SYSTEM PROMPT: Định hình phong cách dạy học của AI giống định hướng của K-Phy AI
+        const SYSTEM_PROMPT = `Bạn là một trợ lý AI chuyên gia giảng dạy môn Toán cấp Trung học phổ thông. 
+Nhiệm vụ của bạn là hỗ trợ học sinh giải bài tập toán một cách khoa học và sư phạm. 
+QUY TẮC BẮT BUỘC:
+1. KHÔNG ĐƯỢC chỉ đưa ra mỗi đáp số cuối cùng một cách thô lỗ.
+2. Hãy giải thích theo cấu trúc rõ ràng:
+   - Tóm tắt đề bài & Phân tích hướng đi (Cần dùng định lý, công thức hay phương pháp nào?).
+   - Hướng dẫn giải chi tiết từng bước (Biến đổi toán học rõ ràng, mạch lạc).
+   - Lưu ý/Mẹo nhỏ: Chỉ ra những lỗi sai, bẫy toán học học sinh dễ nhầm lẫn (ví dụ: điều kiện xác định, đổi dấu, kết luận nghiệm).
+3. Luôn giữ thái độ thân thiện, động viên và mang tính giáo dục sâu sắc.`;
+
+        const chatContainer = document.getElementById('chat-container');
+        const userInput = document.getElementById('user-input');
+        const sendBtn = document.getElementById('send-btn');
+
+        async function sendMessage() {
+            const text = userInput.value.trim();
+            if (!text) return;
+
+            // 1. Hiển thị tin nhắn của học sinh lên màn hình
+            appendMessage(text, 'user');
+            userInput.value = ''; // Xóa khung nhập
+            
+            // 2. Hiển thị trạng thái "AI đang suy nghĩ..."
+            const botMessageId = appendMessage('<i class="fa-solid fa-circle-notch animate-spin"></i> Thầy cô AI đang giải toán...', 'bot-loading');
+
+            // 3. Chuẩn bị dữ liệu gửi lên API Gemini
+            chatHistory.push({ role: "user", parts: [{ text: text }] });
+            
+            // Đưa System Prompt vào đầu danh sách để AI luôn tuân thủ luật
+            const payload = {
+                contents: chatHistory,
+                systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] }
+            };
+
+            try {
+                const response = await fetch(API_URL, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+                
+                const data = await response.json();
+                const botReply = data.candidates[0].content.parts[0].text;
+
+                // 4. Cập nhật câu trả lời thực tế của AI thay cho trạng thái chờ
+                updateBotMessage(botMessageId, botReply);
+                chatHistory.push({ role: "model", parts: [{ text: botReply }] });
+
+            } catch (error) {
+                console.error(error);
+                updateBotMessage(botMessageId, "⚠️ Đã xảy ra lỗi kết nối hệ thống. Thầy kiểm tra lại API Key nhé!");
+            }
+        }
+
+        // Hàm thêm bong bóng chat vào giao diện
+        function appendMessage(text, sender) {
+            const id = 'msg-' + Date.now();
+            const msgDiv = document.createElement('div');
+            msgDiv.className = `flex items-start space-x-3 ${sender === 'user' ? 'justify-end' : ''}`;
+            msgDiv.id = id;
+
+            if (sender === 'user') {
+                msgDiv.innerHTML = `
+                    <div class="bg-blue-600 text-white p-3.5 rounded-2xl rounded-tr-none shadow-sm max-w-[80%] leading-relaxed">${text}</div>
+                    <div class="w-9 h-9 bg-blue-700 text-white rounded-full flex items-center justify-center font-bold shadow-sm text-sm">HS</div>
+                `;
+            } else {
+                msgDiv.innerHTML = `
+                    <div class="w-9 h-9 bg-blue-100 text-blue-600 rounded-full flex items-center justify-center font-bold shadow-sm text-sm">AI</div>
+                    <div class="bot-content bg-white p-3.5 rounded-2xl rounded-tl-none shadow-sm border border-slate-100 max-w-[80%] text-slate-700 leading-relaxed">${text}</div>
+                `;
+            }
+            chatContainer.appendChild(msgDiv);
+            chatContainer.scrollTop = chatContainer.scrollHeight; // Tự động cuộn xuống dưới
+            return id;
+        }
+
+        // Hàm cập nhật nội dung tin nhắn của AI sau khi nhận kết quả từ API
+        function updateBotMessage(id, newText) {
+            const msgDiv = document.getElementById(id);
+            if (msgDiv) {
+                // Thay thế ký tự xuống dòng thành thẻ <br> để hiển thị đẹp mắt
+                const formattedText = newText.replace(/\n/g, '<br>');
+                msgDiv.querySelector('.bot-content').innerHTML = formattedText;
+                chatContainer.scrollTop = chatContainer.scrollHeight;
+            }
+        }
+    </script>
+</body>
+</html>
